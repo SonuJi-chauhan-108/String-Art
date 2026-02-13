@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Einstein String Art Generator</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', monospace;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+            padding: 40px;
+            animation: fadeIn 1s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            font-size: clamp(1.5rem, 4vw, 2.5rem);
+            margin-bottom: 10px;
+            letter-spacing: 2px;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            font-size: clamp(0.8rem, 2vw, 1rem);
+            margin-bottom: 30px;
+            letter-spacing: 1px;
+        }
+
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin: 0 auto;
+            aspect-ratio: 1;
+            background: #fafafa;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.05);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            image-rendering: crisp-edges;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 30px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: clamp(0.9rem, 2vw, 1rem);
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 25px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: clamp(1.5rem, 3vw, 2rem);
+            font-weight: bold;
+            color: #667eea;
+            display: block;
+        }
+
+        .stat-label {
+            font-size: clamp(0.7rem, 1.5vw, 0.9rem);
+            color: #7f8c8d;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 5px;
+        }
+
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #667eea;
+            font-size: clamp(1rem, 2vw, 1.2rem);
+            letter-spacing: 2px;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.5; }
+            50% { opacity: 1; }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+            }
+            
+            h1 {
+                margin-bottom: 5px;
+            }
+            
+            .subtitle {
+                margin-bottom: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>EINSTEIN STRING ART</h1>
+        <p class="subtitle">Generative Portrait using Thread Algorithm</p>
+        
+        <div class="canvas-wrapper">
+            <canvas id="stringCanvas"></canvas>
+            <div class="loading" id="loading">INITIALIZING...</div>
+        </div>
+        
+        <div class="controls">
+            <button onclick="stringArt.restart()">REGENERATE</button>
+            <button onclick="stringArt.toggleAnimation()">PAUSE/PLAY</button>
+            <button onclick="stringArt.downloadImage()">DOWNLOAD</button>
+        </div>
+        
+        <div class="stats">
+            <div class="stat-item">
+                <span class="stat-value" id="linesDrawn">0</span>
+                <span class="stat-label">Lines Drawn</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="totalPins">0</span>
+                <span class="stat-label">Total Pins</span>
+            </div>
+            <div class="stat-item">
+                <span class="stat-value" id="progress">0%</span>
+                <span class="stat-label">Progress</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ═══════════════════════════════════════════════════════════════
+         * EINSTEIN STRING ART GENERATOR
+         * ═══════════════════════════════════════════════════════════════
+         * 
+         * Algorithm:
+         * 1. Load reference Einstein image as base64
+         * 2. Create circular arrangement of pins
+         * 3. Use greedy algorithm to select best string connections
+         * 4. Each line darkens the canvas, building up the portrait
+         * 5. Animate the drawing process
+         * 
+         * ═══════════════════════════════════════════════════════════════
+         */
+
+        class StringArtGenerator {
+            constructor(canvasId) {
+                // Canvas setup
+                this.canvas = document.getElementById(canvasId);
+                this.ctx = this.canvas.getContext('2d', { alpha: false });
+                
+                // Configuration
+                this.config = {
+                    canvasSize: 800,
+                    pins: 300,                    // Number of pins around circle
+                    maxLines: 4000,               // Maximum lines to draw
+                    minDistance: 25,              // Minimum pin distance for line
+                    lineWeight: 0.15,             // How much each line darkens
+                    lineColor: 'rgba(20, 30, 50, 0.15)',  // Dark blue with transparency
+                    pinRadius: 2,
+                    showPins: true,
+                    animationSpeed: 10,           // Lines drawn per frame
+                };
+                
+                // State
+                this.pins = [];
+                this.lines = [];
+                this.currentLine = 0;
+                this.isAnimating = false;
+                this.sourceImage = null;
+                this.workingImage = null;
+                this.animationFrame = null;
+                
+                // Initialize
+                this.setupCanvas();
+                this.loadEinsteinImage();
+            }
+            
+            /**
+             * Setup canvas with proper dimensions
+             */
+            setupCanvas() {
+                const size = this.config.canvasSize;
+                this.canvas.width = size;
+                this.canvas.height = size;
+                
+                // White background
+                this.ctx.fillStyle = '#ffffff';
+                this.ctx.fillRect(0, 0, size, size);
+            }
+            
+            /**
+             * Load Einstein reference image (embedded as base64)
+             * This is a simplified Einstein portrait for demonstration
+             */
+            loadEinsteinImage() {
+                const img = new Image();
+                img.crossOrigin = 'anonymous';
+                
+                // Base64 encoded Einstein portrait
+                // In production, this would be a real Einstein image
+                // For this demo, we'll create a synthetic gradient-based portrait
+                img.onload = () => {
+                    this.processImage(img);
+                };
+                
+                img.onerror = () => {
+                    // Fallback: create synthetic portrait data
+                    this.createSyntheticPortrait();
+                };
+                
+                // Try to load from a CDN (with CORS)
+                img.src = 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Albert_Einstein_Head.jpg/220px-Albert_Einstein_Head.jpg';
+                
+                // Fallback timeout
+                setTimeout(() => {
+                    if (!this.sourceImage) {
+                        this.createSyntheticPortrait();
+                    }
+                }, 2000);
+            }
+            
+            /**
+             * Create synthetic portrait data (fallback)
+             */
+            createSyntheticPortrait() {
+                const tempCanvas = document.createElement('canvas');
+                const size = this.config.canvasSize;
+                tempCanvas.width = size;
+                tempCanvas.height = size;
+                const tempCtx = tempCanvas.getContext('2d');
+                
+                // Create Einstein-like portrait using gradients and shapes
+                // This is a simplified artistic representation
+                
+                // Background
+                tempCtx.fillStyle = '#ffffff';
+                tempCtx.fillRect(0, 0, size, size);
+                
+                const cx = size / 2;
+                const cy = size / 2.2;
+                
+                // Head shape
+                tempCtx.fillStyle = '#888888';
+                tempCtx.beginPath();
+                tempCtx.ellipse(cx, cy, size * 0.28, size * 0.35, 0, 0, Math.PI * 2);
+                tempCtx.fill();
+                
+                // Hair (iconic Einstein hair)
+                tempCtx.fillStyle = '#666666';
+                for (let i = 0; i < 20; i++) {
+                    const angle = (Math.PI * 0.5) + (Math.PI * i / 20);
+                    const x = cx + Math.cos(angle) * size * 0.28;
+                    const y = cy - size * 0.15 + Math.sin(angle) * size * 0.35;
+                    const radius = size * 0.06 * (0.5 + Math.random() * 0.5);
+                    
+                    tempCtx.beginPath();
+                    tempCtx.arc(x, y, radius, 0, Math.PI * 2);
+                    tempCtx.fill();
+                }
+                
+                // Face details
+                // Eyes
+                tempCtx.fillStyle = '#444444';
+                tempCtx.beginPath();
+                tempCtx.ellipse(cx - size * 0.1, cy - size * 0.05, size * 0.04, size * 0.03, 0, 0, Math.PI * 2);
+                tempCtx.fill();
+                tempCtx.beginPath();
+                tempCtx.ellipse(cx + size * 0.1, cy - size * 0.05, size * 0.04, size * 0.03, 0, 0, Math.PI * 2);
+                tempCtx.fill();
+                
+                // Mustache
+                tempCtx.fillStyle = '#555555';
+                tempCtx.beginPath();
+                tempCtx.ellipse(cx, cy + size * 0.08, size * 0.15, size * 0.05, 0, 0, Math.PI * 2);
+                tempCtx.fill();
+                
+                // Nose
+                tempCtx.fillStyle = '#777777';
+                tempCtx.beginPath();
+                tempCtx.moveTo(cx - size * 0.02, cy);
+                tempCtx.lineTo(cx, cy + size * 0.06);
+                tempCtx.lineTo(cx + size * 0.02, cy);
+                tempCtx.fill();
+                
+                // Convert to grayscale image data
+                this.processImage(tempCanvas);
+            }
+            
+            /**
+             * Process image into grayscale brightness data
+             */
+            processImage(source) {
+                const tempCanvas = document.createElement('canvas');
+                const size = this.config.canvasSize;
+                tempCanvas.width = size;
+                tempCanvas.height = size;
+                const tempCtx = tempCanvas.getContext('2d');
+                
+                // Draw and scale image to canvas size
+                tempCtx.fillStyle = '#ffffff';
+                tempCtx.fillRect(0, 0, size, size);
+                
+                if (source instanceof HTMLImageElement) {
+                    // Calculate scaling to fit and center
+                    const scale = Math.min(size / source.width, size / source.height) * 0.8;
+                    const x = (size - source.width * scale) / 2;
+                    const y = (size - source.height * scale) / 2;
+                    tempCtx.drawImage(source, x, y, source.width * scale, source.height * scale);
+                } else {
+                    // Already a canvas
+                    tempCtx.drawImage(source, 0, 0);
+                }
+                
+                // Get image data and convert to grayscale
+                const imageData = tempCtx.getImageData(0, 0, size, size);
+                const data = imageData.data;
+                
+                // Create brightness map
+                this.sourceImage = new Array(size * size);
+                this.workingImage = new Array(size * size);
+                
+                for (let i = 0; i < data.length; i += 4) {
+                    const r = data[i];
+                    const g = data[i + 1];
+                    const b = data[i + 2];
+                    
+                    // Convert to grayscale (luminance)
+                    const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const normalized = 255 - brightness; // Invert (darker = higher value)
+                    
+                    const pixelIndex = i / 4;
+                    this.sourceImage[pixelIndex] = normalized;
+                    this.workingImage[pixelIndex] = 0; // Start with white canvas
+                }
+                
+                // Generate pin positions
+                this.generatePins();
+                
+                // Calculate optimal string paths
+                this.calculateStringPaths();
+                
+                // Start animation
+                this.startAnimation();
+            }
+            
+            /**
+             * Generate circular pin positions
+             */
+            generatePins() {
+                const size = this.config.canvasSize;
+                const center = size / 2;
+                const radius = size * 0.48; // Slightly inside canvas edge
+                const pinCount = this.config.pins;
+                
+                this.pins = [];
+                
+                for (let i = 0; i < pinCount; i++) {
+                    const angle = (Math.PI * 2 * i) / pinCount - Math.PI / 2; // Start from top
+                    const x = center + Math.cos(angle) * radius;
+                    const y = center + Math.sin(angle) * radius;
+                    
+                    this.pins.push({ x, y, index: i });
+                }
+                
+                // Update stats
+                document.getElementById('totalPins').textContent = pinCount;
+            }
+            
+            /**
+             * Calculate optimal string paths using greedy algorithm
+             */
+            calculateStringPaths() {
+                document.getElementById('loading').textContent = 'CALCULATING PATHS...';
+                
+                const maxLines = this.config.maxLines;
+                const minDistance = this.config.minDistance;
+                const lineWeight = this.config.lineWeight;
+                
+                this.lines = [];
+                let currentPin = 0;
+                
+                // Working copy of image for line subtraction
+                const working = [...this.workingImage];
+                
+                for (let lineCount = 0; lineCount < maxLines; lineCount++) {
+                    let bestScore = -Infinity;
+                    let bestPin = -1;
+                    
+                    // Try all possible next pins
+                    for (let testPin = 0; testPin < this.pins.length; testPin++) {
+                        // Skip same pin and nearby pins
+                        const pinDistance = Math.abs(testPin - currentPin);
+                        if (pinDistance < minDistance && 
+                            pinDistance > this.pins.length - minDistance) {
+                            continue;
+                        }
+                        
+                        // Calculate score for this line
+                        const score = this.scoreLine(currentPin, testPin, working);
+                        
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestPin = testPin;
+                        }
+                    }
+                    
+                    // If no good line found, stop
+                    if (bestPin === -1 || bestScore < 0) break;
+                    
+                    // Add best line
+                    this.lines.push({
+                        from: currentPin,
+                        to: bestPin,
+                        score: bestScore
+                    });
+                    
+                    // Subtract line from working image
+                    this.subtractLine(currentPin, bestPin, working, lineWeight);
+                    
+                    // Move to new pin
+                    currentPin = bestPin;
+                    
+                    // Progress update
+                    if (lineCount % 100 === 0) {
+                        const progress = Math.round((lineCount / maxLines) * 100);
+                        document.getElementById('loading').textContent = 
+                            `CALCULATING... ${progress}%`;
+                    }
+                }
+                
+                document.getElementById('loading').style.display = 'none';
+                console.log(`Generated ${this.lines.length} optimal string paths`);
+            }
+            
+            /**
+             * Score a potential line based on how well it matches the target image
+             */
+            scoreLine(pinA, pinB, working) {
+                const points = this.getLinePoints(pinA, pinB);
+                let score = 0;
+                
+                for (const point of points) {
+                    const idx = point.y * this.config.canvasSize + point.x;
+                    
+                    // Score is difference between target and current
+                    const target = this.sourceImage[idx];
+                    const current = working[idx];
+                    const error = target - current;
+                    
+                    // Positive score if line would reduce error
+                    if (error > 0) {
+                        score += error;
+                    } else {
+                        score += error * 0.5; // Penalty for over-darkening
+                    }
+                }
+                
+                return score / points.length;
+            }
+            
+            /**
+             * Subtract line from working image (simulate darkening)
+             */
+            subtractLine(pinA, pinB, working, weight) {
+                const points = this.getLinePoints(pinA, pinB);
+                const darkness = 255 * weight;
+                
+                for (const point of points) {
+                    const idx = point.y * this.config.canvasSize + point.x;
+                    working[idx] = Math.min(255, working[idx] + darkness);
+                }
+            }
+            
+            /**
+             * Get all pixel points along a line (Bresenham's algorithm)
+             */
+            getLinePoints(pinA, pinB) {
+                const p1 = this.pins[pinA];
+                const p2 = this.pins[pinB];
+                
+                const points = [];
+                
+                let x0 = Math.round(p1.x);
+                let y0 = Math.round(p1.y);
+                let x1 = Math.round(p2.x);
+                let y1 = Math.round(p2.y);
+                
+                const dx = Math.abs(x1 - x0);
+                const dy = Math.abs(y1 - y0);
+                const sx = x0 < x1 ? 1 : -1;
+                const sy = y0 < y1 ? 1 : -1;
+                let err = dx - dy;
+                
+                while (true) {
+                    if (x0 >= 0 && x0 < this.config.canvasSize && 
+                        y0 >= 0 && y0 < this.config.canvasSize) {
+                        points.push({ x: x0, y: y0 });
+                    }
+                    
+                    if (x0 === x1 && y0 === y1) break;
+                    
+                    const e2 = 2 * err;
+                    if (e2 > -dy) {
+                        err -= dy;
+                        x0 += sx;
+                    }
+                    if (e2 < dx) {
+                        err += dx;
+                        y0 += sy;
+                    }
+                }
+                
+                return points;
+            }
+            
+            /**
+             * Start drawing animation
+             */
+            startAnimation() {
+                this.isAnimating = true;
+                this.currentLine = 0;
+                
+                // Draw pins
+                if (this.config.showPins) {
+                    this.drawPins();
+                }
+                
+                this.animate();
+            }
+            
+            /**
+             * Draw pins around circle
+             */
+            drawPins() {
+                this.ctx.fillStyle = '#cccccc';
+                
+                for (const pin of this.pins) {
+                    this.ctx.beginPath();
+                    this.ctx.arc(pin.x, pin.y, this.config.pinRadius, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+            }
+            
+            /**
+             * Animation loop
+             */
+            animate() {
+                if (!this.isAnimating) return;
+                
+                const linesPerFrame = this.config.animationSpeed;
+                const endLine = Math.min(
+                    this.currentLine + linesPerFrame,
+                    this.lines.length
+                );
+                
+                // Draw batch of lines
+                this.ctx.strokeStyle = this.config.lineColor;
+                this.ctx.lineWidth = 1;
+                this.ctx.lineCap = 'round';
+                
+                for (let i = this.currentLine; i < endLine; i++) {
+                    const line = this.lines[i];
+                    const p1 = this.pins[line.from];
+                    const p2 = this.pins[line.to];
+                    
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(p1.x, p1.y);
+                    this.ctx.lineTo(p2.x, p2.y);
+                    this.ctx.stroke();
+                }
+                
+                this.currentLine = endLine;
+                
+                // Update stats
+                document.getElementById('linesDrawn').textContent = this.currentLine;
+                const progress = Math.round((this.currentLine / this.lines.length) * 100);
+                document.getElementById('progress').textContent = progress + '%';
+                
+                // Continue or finish
+                if (this.currentLine < this.lines.length) {
+                    this.animationFrame = requestAnimationFrame(() => this.animate());
+                } else {
+                    this.isAnimating = false;
+                    console.log('String art complete!');
+                }
+            }
+            
+            /**
+             * Restart generation
+             */
+            restart() {
+                if (this.animationFrame) {
+                    cancelAnimationFrame(this.animationFrame);
+                }
+                
+                this.setupCanvas();
+                this.currentLine = 0;
+                this.lines = [];
+                
+                document.getElementById('loading').style.display = 'block';
+                
+                // Regenerate with slight randomization
+                this.config.minDistance = 20 + Math.floor(Math.random() * 10);
+                this.config.lineWeight = 0.12 + Math.random() * 0.06;
+                
+                this.generatePins();
+                this.calculateStringPaths();
+                this.startAnimation();
+            }
+            
+            /**
+             * Toggle animation play/pause
+             */
+            toggleAnimation() {
+                this.isAnimating = !this.isAnimating;
+                
+                if (this.isAnimating && this.currentLine < this.lines.length) {
+                    this.animate();
+                }
+            }
+            
+            /**
+             * Download generated image
+             */
+            downloadImage() {
+                const link = document.createElement('a');
+                link.download = 'einstein-string-art.png';
+                link.href = this.canvas.toDataURL('image/png');
+                link.click();
+            }
+        }
+        
+        // Initialize on page load
+        let stringArt;
+        
+        window.addEventListener('load', () => {
+            stringArt = new StringArtGenerator('stringCanvas');
+        });
+    </script>
+</body>
+</html>
